@@ -1,0 +1,20 @@
+@startuml
+actor User
+participant "Chrome Extension" as Extension
+participant "TranslatorResource" as Resource
+participant "TranslationService" as Service
+participant "GeminiTranslationProvider" as Provider
+participant "Gemini API" as Gemini
+
+User -> Extension : Select text and click context menu
+Extension -> Resource : POST /api/translate\nBasic Auth + JSON
+Resource -> Service : translate(request)
+Service -> Provider : translate(text, source, "darija")
+Provider -> Gemini : POST generateContent
+Gemini --> Provider : Darija translation
+Provider --> Service : translated text
+Service --> Resource : TranslationResponse
+Resource --> Extension : JSON response
+Extension --> User : Show Darija in side panel
+@enduml
+

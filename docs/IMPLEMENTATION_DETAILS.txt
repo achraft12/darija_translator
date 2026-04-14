@@ -1,0 +1,766 @@
+LLM-POWERED RESTFUL WEB SERVICE FOR TRANSLATION TO MOROCCAN DARIJA
+DETAILED IMPLEMENTATION GUIDE
+
+1. PROJECT PURPOSE
+
+This project is a university mini project that demonstrates how to build a secure RESTful web service powered by a large language model and expose it to multiple client applications.
+
+The main goal is:
+- accept text from a user
+- optionally accept the source language
+- translate the text into Moroccan Darija
+- secure the service with Basic Authentication
+- expose the same backend to multiple clients
+
+The backend uses:
+- Java
+- Maven
+- Jakarta RESTful Web Services
+- Jakarta Security / Authentication
+- Open Liberty runtime
+- Google Gemini Developer API as the LLM provider
+
+The frontend/client side includes:
+- a Chrome extension using Manifest V3 and sidePanel
+- a PHP web client
+- a Python CLI client
+- a React Native mobile client
+
+
+2. MAIN DESIGN IDEA
+
+The project was designed around separation of concerns.
+
+Instead of mixing REST logic, business logic, security, and external API calls in one class, the backend was split into layers:
+
+- resource layer
+- service layer
+- provider layer
+- security layer
+- DTO layer
+- exception / infrastructure layer
+
+This makes the code easier to:
+- understand
+- maintain
+- test
+- extend later
+
+The most important architectural decision was to keep the LLM provider behind an interface:
+
+- TranslationProvider
+
+This means the rest of the system does not depend directly on Gemini-specific code. Today the implementation uses Gemini, but later another provider could be plugged in with minimal change.
+
+
+3. GEMINI IMPLEMENTATION CHOICE
+
+The original requirement asked for Google Gemini Developer API free tier only.
+
+The backend was implemented with these decisions:
+
+- provider interface: TranslationProvider
+- default provider implementation: GeminiTranslationProvider
+- secret source: GEMINI_API_KEY environment variable
+- model configured through env variable GEMINI_MODEL
+- HTTP integration via Java HttpClient
+- request endpoint pattern:
+  https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}
+
+The model is not hardcoded in the provider. It is read from configuration so the project can switch between free-tier-safe Gemini Flash/Lite models through .env without rewriting code.
+
+Important behavior:
+- if the API key is missing, the provider fails clearly
+- if Gemini rejects the request, the provider maps it into a clean backend response
+- quota/authentication/provider errors are translated into user-friendly API errors
+
+
+4. HIGH-LEVEL FLOW OF A REQUEST
+
+The request flow through the backend is:
+
+1. Client sends POST /api/translate
+2. Basic Authentication is checked
+3. JSON body is parsed into TranslationRequest
+4. TranslatorResource receives the request
+5. TranslationService validates business rules
+6. TranslationService calls TranslationProvider
+7. GeminiTranslationProvider sends the prompt to Gemini
+8. Gemini returns generated text
+9. Provider extracts the translated text
+10. Service builds TranslationResponse
+11. Resource returns JSON to the client
+
+This flow keeps REST responsibilities and provider responsibilities separate.
+
+
+5. ROOT PROJECT STRUCTURE
+
+Project root:
+
+- .env.example
+- .gitignore
+- README.md
+- backend/
+- chrome-extension/
+- php-client/
+- python-client/
+- react-native-client/
+- docs/
+
+Meaning:
+
+- backend/ contains the Java REST API
+- chrome-extension/ contains the browser extension
+- php-client/ contains the simple browser-based PHP client
+- python-client/ contains the CLI client
+- react-native-client/ contains the mobile app
+- docs/ contains architecture notes, diagrams, demo material, and project explanation assets
+
+
+6. BACKEND STRUCTURE
+
+Backend path:
+- backend/src/main/java/com/assignmentparadigms/darija/
+
+Main packages:
+
+- config/
+- dto/
+- exception/
+- filter/
+- provider/
+- resource/
+- security/
+- service/
+
+Why this package structure was chosen:
+
+- config: runtime and environment configuration
+- dto: request/response payload classes
+- exception: custom exceptions and global mapper
+- filter: request/response filters such as CORS and logging
+- provider: LLM provider abstraction and Gemini implementation
+- resource: REST endpoints
+- security: authentication setup and identity validation
+- service: business logic
+
+
+7. BACKEND FILE-BY-FILE CONCEPT
+
+7.1 ApplicationConfig.java
+
+Purpose:
+- activates Jakarta REST
+- sets the base path to /api
+
+Effect:
+- all endpoints become available under /api
+- for example:
+  - /api/health
+  - /api/translate
+
+
+7.2 AppConfig.java
+
+Purpose:
+- central place to read configuration values
+- hides direct environment-variable access from the rest of the code
+
+Environment variables supported:
+- GEMINI_API_KEY
+- GEMINI_MODEL
+- GEMINI_API_BASE_URL
+- TRANSLATOR_BASIC_AUTH_USERNAME
+- TRANSLATOR_BASIC_AUTH_PASSWORD
+- TRANSLATOR_ALLOWED_ORIGIN
+- TRANSLATOR_DEFAULT_TARGET_LANGUAGE
+
+Why this matters:
+- secrets are never hardcoded
+- configuration stays in one place
+- clients and deployment become easier to manage
+
+
+7.3 DTO CLASSES
+
+Files:
+- TranslationRequest.java
+- TranslationResponse.java
+- ApiErrorResponse.java
+- HealthResponse.java
+
+Purpose:
+- define clear JSON input and output contracts
+
+Example:
+- TranslationRequest models incoming JSON:
+  - text
+  - sourceLanguage
+  - targetLanguage
+
+- TranslationResponse models successful output:
+  - success
+  - sourceText
+  - translatedText
+  - sourceLanguage
+  - targetLanguage
+  - provider
+
+Why DTOs are useful:
+- keeps API payloads explicit
+- makes documentation clearer
+- avoids leaking internal classes through the REST layer
+
+
+7.4 RESOURCE LAYER
+
+Files:
+- TranslatorResource.java
+- HealthResource.java
+
+TranslatorResource responsibilities:
+- expose POST /translate
+- consume JSON
+- produce JSON
+- require authentication through role restriction
+- delegate work to TranslationService
+
+HealthResource responsibilities:
+- expose GET /health
+- provide an easy demo and monitoring endpoint
+- return current provider/method metadata
+
+Why the resource layer is thin:
+- resource classes should not contain heavy business logic
+- they should mainly map HTTP to service calls
+
+
+7.5 SERVICE LAYER
+
+File:
+- TranslationService.java
+
+Responsibilities:
+- validate request presence
+- validate text presence
+- normalize optional fields
+- enforce Darija-only target support
+- call the translation provider
+- assemble the success response
+
+Why this logic is in the service layer:
+- because these are business rules, not REST rules
+- if another endpoint or future client reused this logic, the service can be called directly
+
+Business rules implemented:
+- request body must exist
+- text must not be empty
+- target language defaults to Darija
+- only Darija is allowed for this project
+
+
+7.6 PROVIDER LAYER
+
+Files:
+- TranslationProvider.java
+- GeminiTranslationProvider.java
+
+TranslationProvider interface:
+- defines the provider contract
+- methods:
+  - getProviderName()
+  - translate(text, sourceLanguage, targetLanguage)
+
+GeminiTranslationProvider responsibilities:
+- build the Gemini endpoint URL
+- build the prompt
+- build the JSON payload
+- call Gemini with Java HttpClient
+- parse Gemini response
+- extract generated text
+- map provider failures into backend-friendly exceptions
+
+Prompt design:
+- explicitly asks for natural Moroccan Darija
+- tells Gemini not to use formal Modern Standard Arabic
+- asks for direct translation only
+- prefers natural output over explanation
+
+Why direct REST was used:
+- lightweight
+- easy for students to understand
+- no need to add a heavy SDK
+- transparent request/response logic
+
+
+7.7 SECURITY LAYER
+
+Files:
+- SecurityConfig.java
+- ApplicationIdentityStore.java
+
+SecurityConfig:
+- enables Basic Authentication mechanism
+- declares the application role USER
+
+ApplicationIdentityStore:
+- checks the username and password from the incoming request
+- compares them with configured values from AppConfig
+- if valid, returns a USER role
+
+Why Basic Authentication was chosen:
+- it satisfies the assignment requirement
+- it is easy to test in Postman, curl, and browser-based clients
+- it keeps the demo simple
+
+Important limitation:
+- this is suitable for demo/development
+- for production, stronger credential storage and HTTPS-only deployment should be enforced
+
+
+7.8 EXCEPTION HANDLING
+
+Files:
+- AppException.java
+- ValidationException.java
+- ProviderException.java
+- GlobalExceptionMapper.java
+
+Purpose:
+- ensure all failures become structured JSON
+- avoid raw stack traces leaking to clients
+
+Examples:
+- invalid input -> ValidationException -> 400
+- Gemini quota issue -> ProviderException -> 503
+- authentication issue -> 401
+- unexpected failure -> 500
+
+Why this matters:
+- clients receive consistent responses
+- API behavior is easier to document
+- frontend and CLI clients can react cleanly to errors
+
+
+7.9 FILTERS
+
+Files:
+- CorsResponseFilter.java
+- RequestLoggingFilter.java
+
+CorsResponseFilter:
+- adds CORS headers
+- allows browser clients like the Chrome extension or mobile/web frontends to call the API
+
+RequestLoggingFilter:
+- logs method and request URI
+- useful for demo/debugging
+
+Why filters were used:
+- they centralize cross-cutting concerns
+- this avoids repeating the same headers/logging inside each endpoint
+
+
+7.10 RUNTIME CONFIGURATION
+
+Files:
+- pom.xml
+- server.xml
+- beans.xml
+
+pom.xml:
+- defines Maven project
+- Java version 17
+- WAR packaging
+- Jakarta EE Web API dependency
+- Open Liberty Maven plugin
+
+server.xml:
+- configures Liberty features:
+  - cdi-4.0
+  - servlet-6.0
+  - restfulWS-3.1
+  - jsonb-3.0
+  - jsonp-2.1
+  - appSecurity-5.0
+- defines HTTP ports
+- deploys the WAR application
+
+beans.xml:
+- enables CDI bean discovery
+
+
+8. CHROME EXTENSION IMPLEMENTATION
+
+Folder:
+- chrome-extension/
+
+Files:
+- manifest.json
+- background.js
+- sidepanel.html
+- sidepanel.js
+- styles.css
+
+Concept:
+- user highlights text on any webpage
+- user right-clicks and chooses Translate to Darija
+- extension captures selection
+- side panel opens
+- side panel sends selected text to backend
+- response is displayed in the panel
+
+How each file works:
+
+manifest.json:
+- declares Manifest V3
+- sets permissions
+- enables sidePanel
+- registers background service worker
+- allows local backend host permissions
+
+background.js:
+- creates the context-menu item
+- listens for click on selected text
+- stores selected text
+- opens the side panel
+- notifies the side panel that new text is available
+
+sidepanel.html:
+- provides the UI structure
+- settings section for backend URL and credentials
+- translation section for input/output
+
+sidepanel.js:
+- loads saved settings from chrome.storage
+- reads selected text
+- sends fetch request to backend
+- handles loading, success, and error states
+- supports copy to clipboard
+- supports read-aloud using browser speech synthesis
+
+styles.css:
+- visual styling for the side panel
+- improves demo quality and readability
+
+Why this extension design works well:
+- uses modern Chrome extension standards
+- easy to demo live
+- clear flow from context menu to translation result
+
+
+9. PHP CLIENT IMPLEMENTATION
+
+Folder:
+- php-client/
+
+Files:
+- config.php.example
+- index.php
+
+Concept:
+- simple HTML form
+- sends POST request to backend using cURL
+- uses Basic Authentication
+- displays response or error message
+
+Implementation details:
+- backend URL and default auth values come from config
+- form asks for source text, source language, username, password
+- PHP cURL sends JSON request to backend
+- decoded JSON is rendered in the HTML page
+
+Why PHP client was kept simple:
+- suitable for student demonstration
+- shows interoperability with non-Java clients
+- easy to understand and modify
+
+
+10. PYTHON CLIENT IMPLEMENTATION
+
+Folder:
+- python-client/
+
+Files:
+- requirements.txt
+- translate_cli.py
+
+Concept:
+- command-line tool
+- sends authenticated request to backend
+- prints the Darija translation
+
+Implementation details:
+- argparse is used for CLI options
+- requests library is used for HTTP
+- credentials can come from command line or environment variables
+- prompt-based fallback is supported when arguments are missing
+
+Why it is useful:
+- quick API testing
+- easy automation
+- helpful when browser or PHP setup is unavailable
+
+
+11. REACT NATIVE IMPLEMENTATION
+
+Folder:
+- react-native-client/
+
+Files:
+- App.js
+- package.json
+- app.json
+- babel.config.js
+
+Concept:
+- user enters text in a mobile UI
+- app sends request to the backend
+- translated result is shown below
+
+Implementation details:
+- React state stores URL, credentials, source text, and translated result
+- fetch is used for the backend request
+- Basic Auth header is generated in JavaScript
+- simple loading and error feedback is shown
+
+Why the mobile app was kept minimal:
+- easier for a student to explain
+- focuses on API consumption rather than mobile-specific complexity
+
+
+12. DOCUMENTATION ASSETS
+
+Folder:
+- docs/
+
+Files include:
+- architecture.md
+- demo-script.md
+- github-project-description.md
+- diagrams/class-diagram.puml
+- diagrams/deployment-diagram.puml
+- diagrams/sequence-diagram.puml
+- postman/Darija-Translator.postman_collection.json
+
+Purpose:
+- explain the project structure
+- support demos and reports
+- make it easier to submit the project academically
+- make Postman testing easy
+
+
+13. UML / DIAGRAM LOGIC
+
+Class Diagram:
+- shows the main backend classes and dependencies
+- especially resource -> service -> provider flow
+
+Deployment Diagram:
+- shows browser/mobile/CLI clients calling the backend
+- shows backend calling Gemini API
+
+Sequence Diagram:
+- shows one translation request from user action to Gemini response
+
+These diagrams help explain architecture in a presentation or written report.
+
+
+14. WHY OPEN LIBERTY WAS USED
+
+Open Liberty was chosen because:
+- it works well with Jakarta EE / Jakarta REST
+- it is lightweight
+- it integrates with Maven
+- it fits well for a student backend web service project
+
+The backend is packaged as a WAR and deployed by Liberty.
+
+
+15. HOW AUTHENTICATION WORKS IN PRACTICE
+
+Example client request:
+- username: translator
+- password: translator123
+
+Client sends:
+- Authorization: Basic base64(username:password)
+
+Server flow:
+- Jakarta security mechanism intercepts request
+- ApplicationIdentityStore validates credentials
+- USER role is assigned
+- TranslatorResource is accessible because it requires USER role
+
+Health endpoint remains open for convenience and demo support.
+
+
+16. HOW ERROR HANDLING WAS DESIGNED
+
+The API supports clean error responses such as:
+
+- invalid request
+- unauthorized
+- provider authentication error
+- quota exceeded
+- unexpected internal server error
+
+This is important because client applications need stable JSON responses instead of raw Java exceptions.
+
+Example categories:
+
+- user mistake:
+  empty text
+- configuration issue:
+  missing API key
+- provider issue:
+  expired key, rejected request, quota exceeded
+- backend bug:
+  unexpected server-side failure
+
+
+17. WHY THE TARGET LANGUAGE IS RESTRICTED TO DARIJA
+
+The project scope is translation to Moroccan Darija specifically.
+
+So even though the request structure contains targetLanguage, the service validates that only Darija-related values are accepted:
+- darija
+- moroccan darija
+- moroccan arabic
+
+This keeps the project aligned with the assignment and prevents the backend from silently becoming a generic translation API.
+
+
+18. PROMPTING STRATEGY
+
+The prompt was intentionally kept short and direct to reduce cost and unpredictability.
+
+Key instructions in the prompt:
+- translate into natural Moroccan Darija
+- do not output Modern Standard Arabic
+- preserve meaning and tone
+- return only the translated text
+
+Why this prompt style works:
+- low token usage
+- easier to explain academically
+- less likely to generate extra commentary
+
+
+19. CONFIGURATION STRATEGY
+
+Configuration is split into:
+
+- values committed safely:
+  .env.example
+- private runtime values:
+  .env
+
+This allows:
+- students to share the project safely
+- API keys to remain private
+- easy local setup
+
+The backend launcher script:
+- backend/run-backend.ps1
+
+loads the .env file into the process environment before starting Liberty.
+
+
+20. WHY THE BACKEND SCRIPT WAS ADDED
+
+In practice, IDE and local machine setups can be inconsistent.
+To make local execution easier, a script was added to:
+
+- read .env
+- inject env variables into the current process
+- launch the backend through Maven / Liberty
+
+This avoids requiring the user to manually set environment variables each time.
+
+
+21. IMPLEMENTATION TRADEOFFS
+
+Several deliberate simplifications were made because this is a mini project:
+
+- Basic Auth instead of OAuth/JWT
+- simple identity store instead of database-backed users
+- one provider implementation instead of many
+- no persistent database because translation is stateless
+- direct REST integration with Gemini instead of a heavier SDK
+- simple clients focused on API usage rather than advanced UI architecture
+
+These simplifications keep the project:
+- teachable
+- demonstrable
+- maintainable for a student assignment
+
+
+22. HOW TO EXPLAIN THE PROJECT IN A PRESENTATION
+
+A good explanation sequence is:
+
+1. Explain the problem:
+   translate text to Moroccan Darija using an LLM
+
+2. Explain the architecture:
+   clients -> Java REST backend -> Gemini API
+
+3. Explain security:
+   Basic Authentication for protected translation endpoint
+
+4. Explain clean architecture:
+   resource, service, provider, security, DTO, exception layers
+
+5. Explain provider abstraction:
+   TranslationProvider makes Gemini replaceable
+
+6. Explain demo flow:
+   selected browser text or typed text goes to backend and returns Darija
+
+
+23. KEY FILES TO STUDY FIRST
+
+If someone wants to understand the project quickly, start with:
+
+- backend/src/main/java/com/assignmentparadigms/darija/resource/TranslatorResource.java
+- backend/src/main/java/com/assignmentparadigms/darija/service/TranslationService.java
+- backend/src/main/java/com/assignmentparadigms/darija/provider/GeminiTranslationProvider.java
+- backend/src/main/java/com/assignmentparadigms/darija/security/ApplicationIdentityStore.java
+- chrome-extension/sidepanel.js
+- python-client/translate_cli.py
+- README.md
+
+These files reveal most of the system behavior.
+
+
+24. POSSIBLE FUTURE IMPROVEMENTS
+
+If the project were extended, useful next steps would be:
+
+- add persistent users in a database
+- add request history / translation history
+- add caching for repeated translations
+- add provider fallback
+- add unit/integration tests
+- add Docker support
+- add JWT authentication
+- add admin dashboard
+- support script choice between Arabic script and Latin transliteration
+
+
+25. FINAL SUMMARY
+
+This project was implemented as a clean, layered Java REST backend connected to Google Gemini and reused by several independent clients.
+
+The most important implementation ideas are:
+
+- clear separation of layers
+- provider abstraction for replaceability
+- secure translation endpoint with Basic Auth
+- structured JSON API
+- lightweight but practical clients
+- documentation and UML support for academic presentation
+
+The code is intentionally production-style in structure, but still simple enough for a student to read, explain, run, and demo.

@@ -1,0 +1,80 @@
+{
+  "info": {
+    "_postman_id": "b6e793f9-4db0-4d8b-af5d-c25a5fd54d33",
+    "name": "Darija Translator API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Translate to Darija",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "basic",
+          "basic": [
+            {
+              "key": "username",
+              "value": "{{username}}",
+              "type": "string"
+            },
+            {
+              "key": "password",
+              "value": "{{password}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"How are you today?\",\n  \"sourceLanguage\": \"en\",\n  \"targetLanguage\": \"darija\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/translate",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "translate"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:9080/api"
+    },
+    {
+      "key": "username",
+      "value": "translator"
+    },
+    {
+      "key": "password",
+      "value": "translator123"
+    }
+  ]
+}
+

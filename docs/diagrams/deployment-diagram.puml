@@ -1,0 +1,25 @@
+@startuml
+node "User Browser" {
+  artifact "Chrome Extension\n(sidePanel MV3)"
+  artifact "PHP Client UI"
+}
+
+node "Developer Machine" {
+  node "Open Liberty Runtime" {
+    artifact "Darija Translator Backend WAR"
+  }
+  artifact "Python CLI"
+  artifact "React Native App\n(Expo / Emulator)"
+}
+
+cloud "Google Gemini Developer API" {
+  artifact "gemini-2.0-flash-lite"
+}
+
+"Chrome Extension\n(sidePanel MV3)" --> "Darija Translator Backend WAR" : HTTPS + Basic Auth
+"PHP Client UI" --> "Darija Translator Backend WAR" : HTTPS + Basic Auth
+"Python CLI" --> "Darija Translator Backend WAR" : HTTPS + Basic Auth
+"React Native App\n(Expo / Emulator)" --> "Darija Translator Backend WAR" : HTTPS + Basic Auth
+"Darija Translator Backend WAR" --> "gemini-2.0-flash-lite" : generateContent REST
+@enduml
+

@@ -1,0 +1,44 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+class TranslatorResource {
+  +translate(request: TranslationRequest): TranslationResponse
+}
+
+class HealthResource {
+  +health(): HealthResponse
+}
+
+class TranslationService {
+  +translate(request: TranslationRequest): TranslationResponse
+}
+
+interface TranslationProvider {
+  +getProviderName(): String
+  +translate(text, sourceLanguage, targetLanguage): String
+}
+
+class GeminiTranslationProvider
+class ApplicationIdentityStore
+class SecurityConfig
+class AppConfig
+class GlobalExceptionMapper
+class TranslationRequest
+class TranslationResponse
+class ApiErrorResponse
+class HealthResponse
+
+TranslatorResource --> TranslationService
+HealthResource --> AppConfig
+TranslationService --> TranslationProvider
+GeminiTranslationProvider ..|> TranslationProvider
+GeminiTranslationProvider --> AppConfig
+ApplicationIdentityStore --> AppConfig
+GlobalExceptionMapper --> ApiErrorResponse
+TranslatorResource --> TranslationRequest
+TranslatorResource --> TranslationResponse
+HealthResource --> HealthResponse
+SecurityConfig --> ApplicationIdentityStore
+
+@enduml
+

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Darija Translator</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="panel">
+    <section class="card">
+      <h1>Darija Translator</h1>
+      <p class="subtitle">Selected text is captured from the context menu and translated through your secured backend.</p>
+    </section>
+
+    <section class="card">
+      <h2>Backend Settings</h2>
+      <label for="backendUrl">Backend URL</label>
+      <input id="backendUrl" type="url" value="http://localhost:9080/api/translate" />
+
+      <label for="username">Basic Auth Username</label>
+      <input id="username" type="text" placeholder="translator" />
+
+      <label for="password">Basic Auth Password</label>
+      <input id="password" type="password" placeholder="translator123" />
+
+      <button id="saveSettingsButton" class="secondary">Save Settings</button>
+      <p id="settingsMessage" class="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2>Translate</h2>
+      <label for="sourceLanguage">Source Language</label>
+      <input id="sourceLanguage" type="text" placeholder="en or auto" value="auto" />
+
+      <label for="sourceText">Selected Text</label>
+      <textarea id="sourceText" rows="7" placeholder="Highlight text on any page, then right-click and choose Translate to Darija."></textarea>
+
+      <div class="actions">
+        <button id="translateButton">Translate</button>
+        <button id="copyButton" class="secondary">Copy</button>
+        <button id="speakButton" class="secondary">Read Aloud</button>
+      </div>
+
+      <div id="status" class="status"></div>
+      <label for="translatedText">Darija Translation</label>
+      <textarea id="translatedText" rows="7" readonly placeholder="Translation will appear here."></textarea>
+    </section>
+  </main>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
+

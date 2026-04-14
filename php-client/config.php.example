@@ -1,0 +1,9 @@
+<?php
+
+return [
+    'backend_url' => getenv('BACKEND_BASE_URL') ?: 'http://localhost:9080/api/translate',
+    'default_source_language' => 'auto',
+    'default_username' => getenv('BACKEND_BASIC_AUTH_USERNAME') ?: '',
+    'default_password' => getenv('BACKEND_BASIC_AUTH_PASSWORD') ?: '',
+];
+
